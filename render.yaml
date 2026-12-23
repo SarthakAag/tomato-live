@@ -9,12 +9,6 @@ services:
     dockerContext: .
     healthCheckPath: /ready
 
-    # Temporary free-tier arrangement:
-    # Run worker and API in separate processes in one container.
-    dockerCommand: >-
-      sh -c "npx prisma migrate deploy &&
-      (node dist/src/workers/index.js &) &&
-      exec node dist/src/server.js"
 
     envVars:
       - key: NODE_ENV

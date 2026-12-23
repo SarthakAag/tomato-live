@@ -39,4 +39,4 @@ COPY --from=build /app/dist ./dist
 
 EXPOSE 3000
 
-CMD ["node", "dist/src/server.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy && (node dist/src/workers/index.js &) && exec node dist/src/server.js"]
