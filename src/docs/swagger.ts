@@ -12,12 +12,16 @@ const options: swaggerJsdoc.Options = {
         "Food delivery backend API featuring authentication, order management, restaurant operations, payment processing, rider dispatch, real-time tracking and AI-powered customer support."
     },
 
-    servers: [
-      {
-        url: "http://localhost:3000",
-        description: "Local Docker deployment"
-      }
-    ],
+servers: [
+  {
+    url: "https://tomato-live-oowh.onrender.com",
+    description: "Production - Render"
+  },
+  {
+    url: "http://localhost:3000",
+    description: "Local development"
+  }
+],
 
     tags: [
       { name: "Authentication", description: "Customer authentication and profile" },
