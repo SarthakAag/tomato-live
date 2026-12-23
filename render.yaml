@@ -1,0 +1,66 @@
+
+services:
+  - type: web
+    name: tomato-live
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+
+    # Temporary free-tier arrangement:
+    # Run worker and API in separate processes in one container.
+    dockerCommand: >-
+      sh -c "npx prisma migrate deploy &&
+      (node dist/src/workers/index.js &) &&
+      exec node dist/src/server.js"
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tomato-live-db
+          property: connectionString
+
+      - key: REDIS_URL
+        fromService:
+          name: tomato-live-redis
+          type: keyvalue
+          property: connectionString
+
+      - key: JWT_SECRET
+        generateValue: true
+
+      - key: WEBHOOK_SECRET
+        generateValue: true
+
+      - key: JWT_EXPIRES_IN
+        value: 1d
+
+      - key: ENABLE_EVAL_ENDPOINTS
+        value: "false"
+
+      - key: GNANI_API_KEY
+        sync: false
+
+      - key: GNANI_BASE_URL
+        value: https://api.vachana.ai/v1
+
+      - key: GNANI_MODEL
+        value: evon-v3.5
+
+  - type: keyvalue
+    name: tomato-live-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: tomato-live-db
+    databaseName: tomato_live
+    user: tomato
+    plan: free
+    region: singapore
