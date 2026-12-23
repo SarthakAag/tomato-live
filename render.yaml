@@ -56,6 +56,7 @@ services:
     name: tomato-live-redis
     plan: free
     region: singapore
+    ipAllowList: []
     maxmemoryPolicy: noeviction
 
 databases:
