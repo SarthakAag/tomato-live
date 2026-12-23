@@ -1,0 +1,291 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===============================
+// ENUMS
+// ===============================
+
+enum Role {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum RiderStatus {
+  OFFLINE
+  AVAILABLE
+  BUSY
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+// ===============================
+// USER
+// ===============================
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?  @unique
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  customer   Customer?
+  restaurant Restaurant?
+  rider      Rider?
+
+  @@index([role])
+}
+
+// ===============================
+// CUSTOMER
+// ===============================
+
+model Customer {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+
+  user   User    @relation(fields: [userId], references: [id])
+  orders Order[]
+}
+
+// ===============================
+// RESTAURANT
+// ===============================
+
+model Restaurant {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+  name   String
+  lat    Float
+  lng    Float
+
+  user      User       @relation(fields: [userId], references: [id])
+  orders    Order[]
+  menuItems MenuItem[]
+}
+
+// ===============================
+// RIDER
+// ===============================
+
+model Rider {
+  id       String      @id @default(uuid()) @db.Uuid
+  userId   String      @unique @db.Uuid
+  status   RiderStatus @default(OFFLINE)
+  lat      Float?
+  lng      Float?
+  capacity Int         @default(2)
+
+  user        User         @relation(fields: [userId], references: [id])
+  offers      RiderOffer[]
+  assignments Assignment[]
+
+  @@index([status])
+}
+
+// ===============================
+// ORDER
+// ===============================
+
+model Order {
+  id           String      @id @default(uuid()) @db.Uuid
+  customerId   String      @db.Uuid
+  restaurantId String      @db.Uuid
+  status       OrderStatus @default(PLACED)
+  total        Decimal     @db.Decimal(10, 2)
+  deliveryLat  Float
+  deliveryLng  Float
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  customer    Customer     @relation(fields: [customerId], references: [id])
+  restaurant  Restaurant   @relation(fields: [restaurantId], references: [id])
+  payment     Payment?
+  offers      RiderOffer[]
+  assignments Assignment[]
+
+  // Keep this name consistent with order.service.ts
+  items OrderItem[]
+
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([restaurantId, status])
+}
+
+// ===============================
+// ORDER ITEM
+// ===============================
+
+model OrderItem {
+  id         String  @id @default(uuid()) @db.Uuid
+  orderId    String  @db.Uuid
+  menuItemId String  @db.Uuid
+  quantity   Int
+  unitPrice  Decimal @db.Decimal(10, 2)
+  subtotal   Decimal @db.Decimal(10, 2)
+
+  order    Order    @relation(fields: [orderId], references: [id])
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id])
+
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+// ===============================
+// MENU ITEM
+// ===============================
+
+model MenuItem {
+  id           String   @id @default(uuid()) @db.Uuid
+  restaurantId String   @db.Uuid
+  name         String
+  description  String?
+  price        Decimal  @db.Decimal(10, 2)
+  isAvailable  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id])
+  orderItems OrderItem[]
+
+  @@index([restaurantId, isAvailable])
+}
+
+// ===============================
+// PAYMENT
+// ===============================
+
+model Payment {
+  id        String        @id @default(uuid()) @db.Uuid
+  orderId   String        @unique @db.Uuid
+  amount    Decimal       @db.Decimal(10, 2)
+  status    PaymentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+}
+
+// ===============================
+// RIDER OFFER
+// ===============================
+
+model RiderOffer {
+  id        String      @id @default(uuid()) @db.Uuid
+  orderId   String      @db.Uuid
+  riderId   String      @db.Uuid
+  status    OfferStatus @default(PENDING)
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+  rider Rider @relation(fields: [riderId], references: [id])
+
+  @@index([orderId, status])
+  @@index([riderId, status])
+}
+
+// ===============================
+// ASSIGNMENT
+// ===============================
+
+model Assignment {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid
+  riderId   String   @db.Uuid
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+  rider Rider @relation(fields: [riderId], references: [id])
+
+  @@index([riderId, active])
+  @@index([orderId, active])
+}
+
+// ===============================
+// IDEMPOTENCY
+// ===============================
+
+model IdempotencyKey {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  key         String
+  requestHash String
+  response    Json?
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, key])
+}
+
+// ===============================
+// PAYMENT WEBHOOK EVENTS
+// ===============================
+
+model WebhookEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  eventId   String   @unique
+  eventType String
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ===============================
+// ORDER STATUS HISTORY
+// ===============================
+
+model OrderStatusHistory {
+  id        String      @id @default(uuid()) @db.Uuid
+  orderId   String      @db.Uuid
+  status    OrderStatus
+  createdAt DateTime    @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+// ===============================
+// OUTBOX EVENTS
+// ===============================
+
+model OutboxEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  eventType   String
+  aggregateId String
+  payload     Json
+  processed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([processed, createdAt])
+}
